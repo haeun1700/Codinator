@@ -13,10 +13,12 @@ import { TextChat } from "../../components/room/chat/TextChat";
 import Header from "../../components/room/Header";
 
 import type { ChatMessage, Participant } from "../../types/chat/types";
+import CanvasBoard from "../../components/room/CanvasBoard";
 
 /**
  * 랜덤 ID 생성 유틸
  */
+
 function generateId(prefix = "id") {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -419,6 +421,9 @@ Tests:       1 passed, 1 total`}
             {collapsed ? "◀" : "▶"}
           </button>
         </div>
+      </div>
+      <div>
+        <CanvasBoard />
       </div>
     </div>
   );
