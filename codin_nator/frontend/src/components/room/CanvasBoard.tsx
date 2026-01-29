@@ -24,20 +24,30 @@ export default function CanvasBoard() {
   const [lastPos, setLastPos] = useState<Coordinate | null>(null);
 
   const [color, setColor] = useState("#000000");
-  const [tool, setTool] = useState<"pen" | "eraser">("pen");
+  const [tool, setTool] = useState<"cursor" | "pen" | "eraser">("cursor");
 
   const [showPalette, setShowPalette] = useState(false);
   const [showColors, setShowColors] = useState(false);
   const [showEraserSizes, setShowEraserSizes] = useState(false);
+
   const [eraserSize, setEraserSize] = useState(10);
   const eraserSizes = [15, 20, 25, 30];
 
   const historyRef = useRef<ImageData[]>([]);
 
-  /* 좌표 계산 */
-  const getPos = (e: MouseEvent) => {
-    if (!canvasRef.current) return null;
-    const rect = canvasRef.current.getBoundingClientRect();
+  /* 캔버스 리사이즈 */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }, []);
+
+  /* 좌표 */
+  const getPos = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
 
     return {
       x: e.clientX - rect.left,
@@ -45,17 +55,20 @@ export default function CanvasBoard() {
     };
   };
 
-  /* 히스토리 저장 */
+  /* 히스토리 */
   const saveHistory = () => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
+
     historyRef.current.push(
       ctx.getImageData(0, 0, canvas.width, canvas.height),
     );
-    if (historyRef.current.length > 30) historyRef.current.shift();
+
+    if (historyRef.current.length > 30) {
+      historyRef.current.shift();
+    }
   };
 
-  /* 되돌리기 */
   const undo = () => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
@@ -63,21 +76,20 @@ export default function CanvasBoard() {
     if (last) ctx.putImageData(last, 0, 0);
   };
 
-  const startDraw = (e: MouseEvent) => {
-    const pos = getPos(e);
-    if (!pos) return;
+  /* 드로잉 */
+
+  const startDraw = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (tool === "cursor") return;
 
     saveHistory();
     setIsPainting(true);
-    setLastPos(pos);
+    setLastPos(getPos(e));
   };
 
-  const draw = (e: MouseEvent) => {
-    if (!isPainting || !lastPos) return;
+  const draw = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isPainting || !lastPos || tool === "cursor") return;
 
     const pos = getPos(e);
-    if (!pos) return;
-
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
 
@@ -107,34 +119,14 @@ export default function CanvasBoard() {
   };
 
   const clearCanvas = () => {
-    if (!canvasRef.current) return;
-
-    const canvas = canvasRef.current;
+    const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
-
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // 히스토리도 초기화 (undo 꼬임 방지)
     historyRef.current = [];
   };
 
-  /* 이벤트 바인딩 */
-  useEffect(() => {
-    const canvas = canvasRef.current!;
-    canvas.addEventListener("mousedown", startDraw);
-    canvas.addEventListener("mousemove", draw);
-    canvas.addEventListener("mouseup", stopDraw);
-    canvas.addEventListener("mouseleave", stopDraw);
-
-    return () => {
-      canvas.removeEventListener("mousedown", startDraw);
-      canvas.removeEventListener("mousemove", draw);
-      canvas.removeEventListener("mouseup", stopDraw);
-      canvas.removeEventListener("mouseleave", stopDraw);
-    };
-  });
-
   /* Ctrl + Z */
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === "z") {
@@ -142,51 +134,66 @@ export default function CanvasBoard() {
         undo();
       }
     };
+
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
   return (
-    <div className="fixed inset-0">
-      {/* 전체 화면 캔버스 */}
+    <div className="fixed inset-0 pointer-events-none">
+      {/* ===== 캔버스 ===== */}
       <canvas
         ref={canvasRef}
-        width={window.innerWidth}
-        height={window.innerHeight}
-        className="absolute inset-0 cursor-crosshair"
+        className="absolute inset-0 pointer-events-auto"
+        style={{
+          cursor: tool === "pen" || tool === "eraser" ? "crosshair" : "default",
+          pointerEvents: tool === "cursor" ? "none" : "auto",
+        }}
+        onMouseDown={startDraw}
+        onMouseMove={draw}
+        onMouseUp={stopDraw}
+        onMouseLeave={stopDraw}
       />
 
-      {/* 툴바 */}
-      <div className="fixed top-6 left-1/2 -translate-x-1/2 z-10">
-        <div className="flex items-center gap-3 bg-white/20 backdrop-blur-md rounded-full">
-          {/* 팔레트 버튼 */}
+      {/* ===== 툴바 ===== */}
+      <div className="fixed top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+        <div className="flex gap-3 bg-white/20 backdrop-blur-md rounded-full">
+          {/* 팔레트 */}
           <button
             onClick={() => {
+              setTool("cursor");
               setShowPalette((v) => !v);
               setShowColors(false);
               setShowEraserSizes(false);
             }}
-            className="w-9 h-9 rounded-full bg-white flex items-center justify-center shadow"
+            className="w-9 h-9 rounded-full bg-white hover:bg-white/20 shadow"
           >
             🎨
           </button>
 
           {showPalette && (
-            <div className="flex items-center gap-2">
+            <div className="flex gap-2 items-center">
               {/* 펜 */}
               <button
                 onClick={() => {
-                  setTool("pen");
-                  setShowColors((v) => !v);
-                  setShowEraserSizes(false);
+                  if (tool === "pen") {
+                    // 이미 펜이면 → 커서로
+                    setTool("cursor");
+                    setShowColors(false);
+                  } else {
+                    // 아니면 → 펜으로 전환
+                    setTool("pen");
+                    setShowColors(true);
+                    setShowEraserSizes(false);
+                  }
                 }}
+                className="w-9 h-9 rounded-full hover:bg-white/20"
               >
                 ✏️
               </button>
 
-              {/* 색상 */}
               {showColors && (
-                <div className="flex gap-2 ml-2">
+                <div className="flex gap-2">
                   {COLORS.map((c) => (
                     <button
                       key={c}
@@ -204,17 +211,25 @@ export default function CanvasBoard() {
               {/* 지우개 */}
               <button
                 onClick={() => {
-                  setTool("eraser");
-                  setShowEraserSizes((v) => !v);
-                  setShowColors(false);
+                  if (tool === "eraser") {
+                    // 이미 지우개면 → 커서로
+                    setTool("cursor");
+                    setShowColors(false);
+                    setShowEraserSizes(false);
+                  } else {
+                    // 아니면 → 지우개로 전환
+                    setTool("eraser");
+                    setShowColors(false);
+                    setShowEraserSizes((v) => !v);
+                  }
                 }}
+                className="w-9 h-9 rounded-full hover:bg-white/20"
               >
                 ⬜
               </button>
 
-              {/* 지우개 크기 */}
               {showEraserSizes && (
-                <div className="flex items-center justify-center gap-2 ml-2">
+                <div className="flex items-center justify-center gap-2">
                   {eraserSizes.map((size) => (
                     <button
                       key={size}
@@ -222,7 +237,7 @@ export default function CanvasBoard() {
                         setTool("eraser");
                         setEraserSize(size);
                       }}
-                      className="flex items-center justify-center rounded-full bg-white hover:scale-110 transition"
+                      className="rounded-full bg-white"
                       style={{
                         width: size,
                         height: size,
@@ -232,9 +247,15 @@ export default function CanvasBoard() {
                 </div>
               )}
 
+              {/* 커서
+              <button onClick={() => setTool("cursor")}>🖱️</button> */}
+
               {/* 전체 지우기 */}
               <button
-                onClick={clearCanvas}
+                onClick={() => {
+                  setTool("cursor");
+                  clearCanvas();
+                }}
                 className="w-9 h-9 rounded-full hover:bg-white/20"
               >
                 ❌
