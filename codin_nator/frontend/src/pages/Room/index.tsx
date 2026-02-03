@@ -21,6 +21,9 @@ import { useTextChatMessageHandler } from "./hooks/useTextChatMessageHandler";
 import { createTestHelpers } from "./utils/testHelpers";
 import { useState } from "react";
 
+// 그림판
+import CanvasBoard from "@/components/room/CanvasBoard";
+
 /**
  * Room 페이지 컴포넌트
  */
@@ -187,6 +190,9 @@ export default function RoomPage() {
           isSidebarCollapsed={isSidebarCollapsed}
           setIsSidebarCollapsed={setIsSidebarCollapsed}
         />
+      </div>
+      <div>
+        <CanvasBoard />
       </div>
     </div>
   );
