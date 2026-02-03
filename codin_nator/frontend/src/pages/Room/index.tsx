@@ -4,6 +4,7 @@ import CodeEditor from "@/components/room/code-editor";
 import RoomTerminal from "@/components/room/room-terminal";
 import Header from "@/components/room/Header";
 import FileViewer from "@/components/room/file-viewer";
+import CanvasBoard from "@/components/room/CanvasBoard";
 import { VoiceChat } from "@/components/room/chat/VoiceChat";
 import { TextChat } from "@/components/room/chat/TextChat";
 
@@ -122,6 +123,9 @@ export default function RoomPage() {
     ? createTestHelpers({ addParticipant, setChatMessages, webRTC })
     : undefined;
 
+  // 그림판 도구
+  const [tool, setTool] = useState<"pen" | "eraser">("pen");
+
   return (
     <div className="h-screen flex flex-col">
       {/* 헤더 */}
@@ -186,6 +190,14 @@ export default function RoomPage() {
           setActiveTab={setActiveTab}
           isSidebarCollapsed={isSidebarCollapsed}
           setIsSidebarCollapsed={setIsSidebarCollapsed}
+        />
+      </div>
+      <div>
+        <CanvasBoard
+          roomId={Number(currentRoomId)}
+          userId={userId}
+          userColor="#3b82f6"
+          tool={tool}
         />
       </div>
     </div>
