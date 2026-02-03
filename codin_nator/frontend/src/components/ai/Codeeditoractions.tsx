@@ -1,83 +1,131 @@
 import { useState } from "react";
 import { VscBeaker, VscPlay, VscGraph } from "react-icons/vsc";
+import { aiService } from "@/services/ai/aiService";
 
-interface CodeEditorActionsProps {
-  /** 현재 파일명 */
-  fileName: string;
-  /** 현재 코드 내용 */
-  code: string;
-  /** Room ID */
+type CodeEditorActionsProps = {
   roomId: number;
-  /** 테스트 생성 완료 콜백 */
-  onTestGenerated: (testCode: string) => void;
-  /** 로딩 상태 */
-  isGenerating?: boolean;
-}
+  fileName?: string;
+  code: string;
 
-const CodeEditorActions = ({
-  fileName,
-  code,
-  roomId,
-  onTestGenerated,
-  isGenerating = false,
-}: CodeEditorActionsProps) => {
-  const [error, setError] = useState<string | null>(null);
+  /** 테스트 생성 결과를 상위로 전달(기존 onTestGenerated 그대로 사용 가능) */
+  onTestGenerated?: (testCode: string) => void;
 
   /**
-   * 테스트 코드 생성 핸들러
+   * 터미널에 누적 출력하고 싶을 때 사용
+   * 예) onAppendTerminal("Generated Test Code", testCode)
    */
-  const handleGenerateTest = async () => {
-    // 파일명 검증
+  onAppendTerminal?: (title: string, text: string) => void;
+};
+
+export default function Codeeditoractions({
+  roomId,
+  fileName,
+  code,
+  onTestGenerated,
+  onAppendTerminal,
+}: CodeEditorActionsProps) {
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // ✅ 실행 버튼 활성화를 위한 마지막 생성 테스트 코드 저장
+  const [latestTestCode, setLatestTestCode] = useState<string | null>(null);
+
+  const extractPackageName = (testCode: string) => {
+    const match = testCode.match(/package\s+([a-zA-Z0-9_.]+)\s*;/);
+    return match ? match[1] : "";
+  };
+
+  const validateBeforeGenerate = () => {
     if (!fileName) {
       alert("파일을 먼저 선택해주세요.");
-      return;
+      return false;
     }
-
-    // 코드 검증
     if (!code || code.trim().length === 0) {
       alert("코드가 비어있습니다.");
-      return;
+      return false;
     }
-
-    // Java 파일 검증
     if (!fileName.toLowerCase().endsWith(".java")) {
       alert("Java 파일만 테스트 생성이 가능합니다.");
+      return false;
+    }
+    return true;
+  };
+
+  const handleGenerateTest = async () => {
+    if (!validateBeforeGenerate()) return;
+
+    try {
+      setIsGenerating(true);
+      setError(null);
+
+      // ✅ 테스트 코드 생성
+      const response = await aiService.generateTestCode(
+        roomId,
+        fileName!,
+        code,
+      );
+
+      if (!response?.testCode) {
+        throw new Error("테스트 코드가 생성되지 않았습니다.");
+      }
+
+      setLatestTestCode(response.testCode);
+
+      // ✅ 상위로 전달(기존)
+      onTestGenerated?.(response.testCode);
+
+      // ✅ 터미널에도 출력(원하면 RoomPage에서 누적 관리)
+      onAppendTerminal?.("Generated Test Code", response.testCode);
+
+      alert("테스트 코드가 생성되었습니다!");
+    } catch (e) {
+      const msg =
+        e instanceof Error ? e.message : "테스트 생성 중 오류가 발생했습니다.";
+      setError(msg);
+      alert(msg);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleRunTest = async () => {
+    if (!latestTestCode) {
+      alert("먼저 테스트 코드를 생성해주세요.");
       return;
     }
 
     try {
+      setIsRunning(true);
       setError(null);
-      console.log("[CodeEditorActions] 테스트 생성 시작");
-      console.log("  - fileName:", fileName);
-      console.log("  - code length:", code.length);
-      console.log("  - roomId:", roomId);
 
-      // AI 서비스 호출 (동적 import)
-      const { aiService } = await import("@/services/ai/aiService");
+      const pkg = extractPackageName(latestTestCode);
 
-      const response = await aiService.generateTestCode(roomId, fileName, code);
+      // ✅ 너가 aiService.ts에 추가한 함수 이름이 이거라고 가정
+      // 만약 함수명이 다르면 여기만 맞춰주면 됨.
+      const runOutput = await aiService.runGeneratedTest(
+        roomId,
+        latestTestCode,
+        pkg,
+      );
 
-      console.log("[CodeEditorActions] 테스트 생성 완료");
-      console.log("  - testCode length:", response.testCode?.length);
+      // ✅ 터미널에 실행 결과 누적 출력
+      onAppendTerminal?.("Test Run Output", runOutput);
 
-      // 상위 컴포넌트로 테스트 코드 전달
-      onTestGenerated(response.testCode);
-
-      // 성공 알림
-      alert("테스트 코드가 생성되었습니다!");
-    } catch (err) {
-      console.error("[CodeEditorActions] 테스트 생성 실패:", err);
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "테스트 생성 중 오류가 발생했습니다.";
-      setError(errorMessage);
-      alert(errorMessage);
+      alert("테스트 실행이 완료되었습니다!");
+    } catch (e) {
+      const msg =
+        e instanceof Error ? e.message : "테스트 실행 중 오류가 발생했습니다.";
+      setError(msg);
+      onAppendTerminal?.("Test Run Error", msg);
+      alert(msg);
+    } finally {
+      setIsRunning(false);
     }
   };
 
   return (
-    <div className="flex items-center gap-2 px-4 h-[35px] bg-[#1e1e1e] border-b border-[#2d2d30]">
+    <div className="flex items-center gap-2 px-4 h-[35px] bg-[#1e1e1e] border-b border-[#2d2d30] flex-shrink-0">
       {/* 파일명 표시 */}
       <div className="flex items-center gap-2 flex-1">
         <span className="text-[13px] text-[#cccccc]">
@@ -110,21 +158,27 @@ const CodeEditorActions = ({
           {isGenerating ? "생성 중..." : "테스트 생성"}
         </button>
 
-        {/* 테스트 실행 버튼 (비활성화) */}
+        {/* 테스트 실행 버튼 (생성 후 활성화) */}
         <button
-          disabled
-          className="
+          onClick={handleRunTest}
+          disabled={isRunning || !latestTestCode}
+          className={`
             flex items-center gap-2 px-3 py-1.5 rounded
-            bg-[#2d2d30] text-[#858585] cursor-not-allowed
             text-[12px] font-medium
-          "
-          title="테스트 실행 (구현 예정)"
+            transition-all duration-200
+            ${
+              isRunning || !latestTestCode
+                ? "bg-[#2d2d30] text-[#858585] cursor-not-allowed"
+                : "bg-[#3c3c3c] text-white hover:bg-[#4a4a4a] active:bg-[#2f2f2f]"
+            }
+          `}
+          title={!latestTestCode ? "테스트 생성 후 실행 가능" : "테스트 실행"}
         >
           <VscPlay className="text-[14px]" />
-          테스트 실행
+          {isRunning ? "실행 중..." : "테스트 실행"}
         </button>
 
-        {/* AI 분석 버튼 (비활성화) */}
+        {/* AI 분석 버튼 (일단 기존처럼 비활성 유지) */}
         <button
           disabled
           className="
@@ -140,6 +194,4 @@ const CodeEditorActions = ({
       </div>
     </div>
   );
-};
-
-export default CodeEditorActions;
+}

@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
+import { useState, useCallback } from "react";
 
 import CodeEditor from "@/components/room/code-editor";
 import RoomTerminal from "@/components/room/room-terminal";
@@ -19,7 +20,6 @@ import { useTextChatMessageHandler } from "./hooks/useTextChatMessageHandler";
 
 // 연결 테스트용
 import { createTestHelpers } from "./utils/testHelpers";
-import { useState } from "react";
 
 /**
  * Room 페이지 컴포넌트
@@ -35,10 +35,25 @@ export default function RoomPage() {
     content: string;
   } | null>(null);
 
-  // 테스트 코드 상태
+  // 테스트 코드 상태(기존 유지: 나중에 AI분석/저장에 쓰기 좋음)
   const [generatedTestCode, setGeneratedTestCode] = useState<string | null>(
     null,
   );
+
+  // ✅ 터미널 출력용 누적 텍스트(테스트 코드 + 실행 결과를 쌓아 보여줄 것)
+  const [terminalText, setTerminalText] = useState<string>("");
+
+  /**
+   * ✅ 터미널에 섹션별로 누적 출력
+   * - "Generated Test Code", "Test Run Output" 이런 식으로 title 붙여서 쌓음
+   */
+  const appendTerminal = useCallback((title: string, text: string) => {
+    setTerminalText((prev) => {
+      const base = prev.trimEnd();
+      const block = `===== ${title} =====\n${text}\n`;
+      return base ? `${base}\n\n${block}` : block;
+    });
+  }, []);
 
   // 방 초기 설정 및 상태 관리
   const {
@@ -137,6 +152,9 @@ export default function RoomPage() {
               roomId={Number(currentRoomId)}
               onFileSelect={(fileId, content, fileName) => {
                 setSelectedFile({ id: fileId, content, name: fileName });
+
+                // (선택) 파일 바꿀 때 터미널 초기화하고 싶으면 아래 주석 해제
+                // setTerminalText("");
               }}
             />
           </div>
@@ -165,7 +183,8 @@ export default function RoomPage() {
                 roomId={Number(currentRoomId)}
                 fileContent={selectedFile.content}
                 fileName={selectedFile.name}
-                onTestGenerated={setGeneratedTestCode}
+                onTestGenerated={setGeneratedTestCode} // 기존 유지
+                onAppendTerminal={appendTerminal} // ✅ 추가: 터미널 누적 출력
               />
             ) : (
               <div className="flex items-center justify-center h-full text-[#858585]">
@@ -174,8 +193,8 @@ export default function RoomPage() {
             )}
           </div>
 
-          {/* 터미널에 테스트 코드 전달 */}
-          <RoomTerminal testCode={generatedTestCode} />
+          {/* ✅ 터미널에는 “누적 텍스트 전체”를 내려준다 */}
+          <RoomTerminal output={terminalText} />
         </main>
 
         <TextChat

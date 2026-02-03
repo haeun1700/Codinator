@@ -130,4 +130,36 @@ export const aiService = {
 
     return data;
   },
+
+  /**
+   * ✅ 테스트 실행(roomId 기반)
+   * - 백: POST /api/v1/room/{roomId}/code-run (JSON)
+   * - 응답: text/plain (터미널 출력용)
+   */
+  async runGeneratedTest(
+    roomId: number,
+    testCode: string,
+    packageName: string = "",
+  ): Promise<string> {
+    const url = `${API_BASE}/${roomId}/code-run`;
+    const accessToken = localStorage.getItem("access_token");
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify({ testCode, packageName }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(
+        `테스트 실행 실패: ${response.status} ${response.statusText}\n${errorText}`,
+      );
+    }
+
+    return await response.text();
+  },
 };

@@ -9,21 +9,14 @@ import { TERMINAL_CONSTRAINTS } from "@/types/terminal/types";
 
 /**
  * 랜덤 ID 생성 함수
- * @param prefix - ID 접두사 (기본값: "id")
- * @returns 생성된 랜덤 ID
  */
 function generateId(prefix = "id"): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 // 기본 상수
-/** 기본 프로젝트 이름 */
 const DEFAULT_PROJECT_NAME = "codin_nator";
-
-/** 기본 브랜치 이름 */
 const DEFAULT_BRANCH_NAME = "main";
-
-/** 기본 실행 명령어 */
 const DEFAULT_COMMAND = "npm test";
 
 export default function RoomTerminal({
@@ -38,10 +31,6 @@ export default function RoomTerminal({
 }: RoomTerminalProps = {}) {
   // 사용자 이름 자동 생성
   const generatedUserId = useMemo(() => generateId("user"), []);
-  /**
-   * 자동 생성된 사용자 이름
-   * userId의 마지막 4자리를 사용합니다.
-   */
   const generatedUserName = useMemo(
     () => `사용자_${generatedUserId.slice(-4)}`,
     [generatedUserId],
@@ -51,49 +40,73 @@ export default function RoomTerminal({
   const projectName = projectNameProp ?? DEFAULT_PROJECT_NAME;
   const branchName = branchNameProp ?? DEFAULT_BRANCH_NAME;
   const command = commandProp ?? DEFAULT_COMMAND;
-  const output = testCode ?? outputProp ?? ""; // 기본 출력은 "" (빈 문자열로 설정)
+
+  /**
+   * ✅ output 우선순위
+   * - 지금은 RoomPage에서 output(누적 문자열)을 내려주는 방식이므로 outputProp을 쓰는 게 정석
+   * - 기존 코드 호환을 위해 testCode도 남겨두되, 둘 다 들어오면 "outputProp"을 우선 추천
+   */
+  const output = outputProp ?? testCode ?? "";
 
   // 상태 관리
   const [isTerminalOpen, setIsTerminalOpen] = useState(initialIsOpen);
   const [terminalHeight, setTerminalHeight] = useState<number>(initialHeight);
   const isDraggingRef = useRef(false);
-  /** 드래그 시작 시 마우스 Y 위치 */
   const startYRef = useRef(0);
-  /** 드래그 시작 시 터미널 높이 */
   const startHeightRef = useRef(0);
 
   // xterm 터미널 관리
-  /** 터미널 컨테이너 DOM 참조 */
   const terminalContainerRef = useRef<HTMLDivElement>(null);
-  /** xterm Terminal 인스턴스 참조 */
   const terminalRef = useRef<Terminal | null>(null);
-  /** FitAddon 참조 (터미널 크기 자동 조절) */
   const fitAddonRef = useRef<FitAddon | null>(null);
 
-  // Effect: 터미널 초기화
   /**
-   * 컴포넌트 마운트 시 xterm 터미널을 초기화합니다.
-   *
-   * 실행 순서:
-   * 1. Terminal 인스턴스 생성 (테마, 폰트 등 설정)
-   * 2. FitAddon 로드 (화면 크기에 맞게 자동 조절)
-   * 3. DOM에 터미널 마운트
-   * 4. 초기 프롬프트 출력 (프로젝트명, 브랜치명, 명령어)
-   * 5. 리사이즈 이벤트 리스너 등록
+   * ✅ 프롬프트 문자열
    */
+  const getPrompt = useCallback(() => {
+    return `\x1b[32m${projectName}\x1b[0m (\x1b[34m${branchName}\x1b[0m) [${userName}] ${command}`;
+  }, [projectName, branchName, userName, command]);
+
+  /**
+   * ✅ 터미널에 "프롬프트 + 전체 output"을 다시 그려주는 함수
+   * - 중복 출력 방지
+   * - prompt 유지
+   */
+  const renderTerminal = useCallback(
+    (text: string) => {
+      const terminal = terminalRef.current;
+      if (!terminal) return;
+
+      // reset(): 화면/상태를 초기화(프롬프트까지 싹 지워짐) -> 우리가 다시 프롬프트를 찍는다
+      terminal.reset();
+
+      // 프롬프트 다시 출력
+      terminal.writeln(getPrompt());
+      terminal.writeln("");
+
+      // 본문 출력
+      const safeText = text ?? "";
+      if (safeText.length > 0) {
+        safeText.split("\n").forEach((line) => terminal.writeln(line));
+      }
+
+      terminal.scrollToBottom();
+    },
+    [getPrompt],
+  );
+
+  // 터미널 초기화(마운트 시 1회)
   useEffect(() => {
-    // 컨테이너가 없거나 이미 터미널이 생성되었으면 중복 생성 방지
     if (!terminalContainerRef.current || terminalRef.current) return;
 
-    // 1. Terminal 인스턴스 생성
     const terminal = new Terminal({
-      disableStdin: true, // 사용자 입력 비활성화 (읽기 전용 터미널)
-      cursorBlink: false, // 커서 깜빡임 비활성화
+      disableStdin: true,
+      cursorBlink: false,
       theme: {
-        background: "#1e1e1e", // VSCode 다크 테마 배경색
-        foreground: "#d4d4d4", // 기본 텍스트 색상
-        cursor: "#00000000", // 투명한 커서 (보이지 않음)
-        selectionBackground: "#3a3d41", // 텍스트 선택 시 배경색
+        background: "#1e1e1e",
+        foreground: "#d4d4d4",
+        cursor: "#00000000",
+        selectionBackground: "#3a3d41",
       },
       fontFamily: `
         Cascadia Code,
@@ -102,136 +115,129 @@ export default function RoomTerminal({
         Consolas,
         "Courier New",
         monospace
-      `, // VSCode 기본 폰트
+      `,
       fontSize: 14,
       lineHeight: 1.4,
-      scrollback: 5000, // 세로 스크롤 가능한 최대 라인 수
-      convertEol: true, // 자동 줄바꿈 활성화 (\n을 \r\n으로 변환)
+      scrollback: 5000,
+      convertEol: true,
     });
 
-    // 2. FitAddon 로드 (터미널 크기 자동 조절)
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
 
-    // 3. DOM에 터미널 마운트
     terminal.open(terminalContainerRef.current);
 
-    // 이중 requestAnimationFrame으로 레이아웃 계산 완료 보장
-    // 첫 번째 RAF: 현재 프레임 렌더링 완료 대기
-    // 두 번째 RAF: 다음 프레임까지 대기하여 dimensions 계산 완료
+    // 레이아웃 안정화 후 fit
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        if (terminalContainerRef.current) {
-          fitAddon.fit();
-        }
+        fitAddon.fit();
       });
     });
 
-    // Ref에 저장 (다른 곳에서 사용하기 위해)
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
 
-    // 4. 초기 프롬프트 출력
-    // ANSI 색상 코드: \x1b[32m (초록), \x1b[34m (파랑), \x1b[0m (리셋)
-    const prompt = `\x1b[32m${projectName}\x1b[0m (\x1b[34m${branchName}\x1b[0m) [${userName}] ${command}`;
-    terminal.writeln(prompt);
-    terminal.writeln(""); // 빈 줄로 구분
+    // ✅ 초기 렌더: 프롬프트 + (초기 output 있으면) 출력
+    renderTerminal(output);
 
-    // 5. 윈도우 리사이즈 이벤트 처리
     const handleWindowResize = () => {
-      fitAddon.fit(); // 새로운 크기에 맞게 터미널 조절
+      fitAddon.fit();
     };
     window.addEventListener("resize", handleWindowResize);
 
-    // 정리(cleanup) 함수: 컴포넌트 언마운트 시 실행
     return () => {
       window.removeEventListener("resize", handleWindowResize);
-      terminal.dispose(); // 터미널 리소스 해제
+      terminal.dispose();
       terminalRef.current = null;
+      fitAddonRef.current = null;
     };
-  }, [projectName, branchName, userName, command]);
+    // renderTerminal, output 포함하면 초기화 useEffect가 재실행될 수 있어 제외
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Effect: 출력 내용 업데이트-
   /**
-   * output prop이 변경될 때마다 터미널에 내용을 출력합니다.
+   * ✅ output이 바뀔 때마다:
+   * - 터미널을 reset 하고
+   * - prompt를 다시 찍고
+   * - output "전체"를 다시 렌더링
    *
-   * 실행 순서:
-   * 1. output을 줄 단위로 분리 (\n 기준)
-   * 2. 각 줄을 터미널에 출력 (긴 줄은 자동으로 줄바꿈됨)
-   * 3. 세로 스크롤을 최하단으로 이동
+   * => 중복 출력 X, prompt 유지 O
    */
-  // output이 변경될 때마다 터미널에 출력하기
   useEffect(() => {
-    if (!terminalRef.current || !(output || testCode)) return;
+    if (!terminalRef.current) return;
 
-    // output을 줄 단위로 분리하여 출력
-    const lines = output.split("\n");
-    lines.forEach((line: string) => {
-      // writeln은 자동으로 줄바꿈을 추가하며,
-      // 긴 줄은 터미널 너비에 맞게 자동으로 줄바꿈됩니다.
-      terminalRef.current?.writeln(line);
+    // 닫혀있을 때는 렌더 안 하고, 열릴 때 최신 output을 다시 그리자
+    if (!isTerminalOpen) return;
+
+    renderTerminal(output);
+  }, [output, isTerminalOpen, renderTerminal]);
+
+  /**
+   * ✅ 터미널 열기/닫기 시 fit + 최신 output 렌더
+   */
+  useEffect(() => {
+    if (!isTerminalOpen) return;
+
+    // 열리는 순간 fit
+    requestAnimationFrame(() => {
+      fitAddonRef.current?.fit();
     });
 
-    // 세로 스크롤을 항상 최하단으로 이동 (최신 출력 내용이 보이도록)
-    terminalRef.current.scrollToBottom();
-  }, [output]);
+    // 열리는 순간 최신 output 반영
+    renderTerminal(output);
+  }, [isTerminalOpen, output, renderTerminal]);
 
-  // 드래그 핸들링
   /**
-   * React.MouseEvent를 사용하여 드래그를 시작하고 전역 이벤트 리스너를 등록합니다.
+   * ✅ 높이 변경(드래그) 시 fit
    */
+  useEffect(() => {
+    if (!isTerminalOpen) return;
+    requestAnimationFrame(() => {
+      fitAddonRef.current?.fit();
+    });
+  }, [terminalHeight, isTerminalOpen]);
+
+  // 드래그 시작
   const handleDragStart = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
-      // 드래그 시작 정보 저장
       isDraggingRef.current = true;
       startYRef.current = event.clientY;
       startHeightRef.current = terminalHeight;
 
-      /**
-       * 마우스 이동 핸들러
-       * 드래그 중 마우스 Y 위치에 따라 터미널 높이를 조절합니다.
-       */
       const handleMouseMove = (moveEvent: MouseEvent) => {
         if (!isDraggingRef.current) return;
+
         const deltaY = startYRef.current - moveEvent.clientY;
         const newHeight = startHeightRef.current + deltaY;
-        // 최소/최대 높이 제약 조건 적용
+
         const constrainedHeight = Math.max(
           TERMINAL_CONSTRAINTS.MIN_HEIGHT,
           Math.min(TERMINAL_CONSTRAINTS.MAX_HEIGHT, newHeight),
         );
+
         setTerminalHeight(constrainedHeight);
       };
 
-      /**
-       * 마우스 버튼 해제 핸들러
-       * 드래그를 종료하고 이벤트 리스너를 제거합니다.
-       */
       const handleMouseUp = () => {
         isDraggingRef.current = false;
         window.removeEventListener("mousemove", handleMouseMove);
         window.removeEventListener("mouseup", handleMouseUp);
       };
 
-      // 전역 이벤트 리스너 등록
       window.addEventListener("mousemove", handleMouseMove);
       window.addEventListener("mouseup", handleMouseUp);
     },
     [terminalHeight],
   );
 
-  /**
-   * 터미널 열기/닫기 토글
-   */
+  // 터미널 토글
   const handleToggleTerminal = useCallback(() => {
-    setIsTerminalOpen((previousState) => !previousState);
+    setIsTerminalOpen((prev) => !prev);
   }, []);
-
-  // 렌더링
 
   return (
     <>
-      {/* 터미널 토글 버튼 (코드 에디터 하단 우측에 absolute 위치) */}
+      {/* 터미널 토글 버튼 */}
       <button
         onClick={handleToggleTerminal}
         className="absolute bottom-0 right-4 bg-[#2d2d30] hover:bg-[#3e3e42] text-slate-300 px-1.5 py-0.5 text-xs border border-slate-600 rounded-t transition-colors flex items-center gap-2 z-10"
@@ -241,7 +247,6 @@ export default function RoomTerminal({
         <span>{isTerminalOpen ? "▼" : "▲"}</span>
       </button>
 
-      {/* 터미널이 열려있을 때만 표시 */}
       {isTerminalOpen && (
         <>
           {/* 드래그 핸들 */}
@@ -279,7 +284,6 @@ export default function RoomTerminal({
             style={{ height: terminalHeight }}
             className="border-t border-slate-700 bg-[#1e1e1e] flex flex-col overflow-hidden"
           >
-            {/* xterm 터미널 출력 영역 */}
             <div className="flex-1 min-h-0 bg-[#1e1e1e] p-2 overflow-auto">
               <div ref={terminalContainerRef} className="h-full w-full" />
             </div>
