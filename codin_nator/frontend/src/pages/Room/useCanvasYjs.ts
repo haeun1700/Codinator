@@ -42,11 +42,8 @@ export function useCanvasYjs(roomId: string): UseCanvasYjsReturn {
     ydocRef.current = ydoc;
 
     try {
-      const provider = new WebsocketProvider(
-        "ws://localhost:1234",
-        roomId,
-        ydoc,
-      );
+      const wsUrl = import.meta.env.VITE_YJS_WS_URL || "ws://localhost:1234";
+      const provider = new WebsocketProvider(wsUrl, roomId, ydoc);
 
       providerRef.current = provider;
 

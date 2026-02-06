@@ -69,6 +69,8 @@ export default function RoomTerminal({
   const terminalRef = useRef<Terminal | null>(null);
   /** FitAddon 참조 (터미널 크기 자동 조절) */
   const fitAddonRef = useRef<FitAddon | null>(null);
+  // 중복 출력 방지
+  const lastOutputRef = useRef("");
 
   // Effect: 터미널 초기화
   /**
@@ -119,22 +121,33 @@ export default function RoomTerminal({
     // 이중 requestAnimationFrame으로 레이아웃 계산 완료 보장
     // 첫 번째 RAF: 현재 프레임 렌더링 완료 대기
     // 두 번째 RAF: 다음 프레임까지 대기하여 dimensions 계산 완료
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        try {
-          if (terminalContainerRef.current && fitAddon) {
-            fitAddon.fit();
-          }
-        } catch (error) {
-          // dimensions 초기화 에러 무시 (다음 resize 시 자동 복구)
-          console.warn("Terminal fit 실패 (초기화 중):", error);
-        }
-      });
-    });
-
+    // requestAnimationFrame(() => {
+    //   requestAnimationFrame(() => {
+    //     try {
+    //       if (terminalContainerRef.current && fitAddon) {
+    //         fitAddon.fit();
+    //       }
+    //     } catch (error) {
+    //       // dimensions 초기화 에러 무시 (다음 resize 시 자동 복구)
+    //       console.warn("Terminal fit 실패 (초기화 중):", error);
+    //     }
+    //   });
+    // });
     // Ref에 저장 (다른 곳에서 사용하기 위해)
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
+
+    const resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          try {
+            fitAddon.fit();
+          } catch {}
+        });
+      });
+    });
+
+    resizeObserver.observe(terminalContainerRef.current);
 
     // 4. 초기 프롬프트 출력
     // ANSI 색상 코드: \x1b[32m (초록), \x1b[34m (파랑), \x1b[0m (리셋)
@@ -144,13 +157,20 @@ export default function RoomTerminal({
 
     // 5. 윈도우 리사이즈 이벤트 처리
     const handleWindowResize = () => {
-      try {
-        if (fitAddon) {
-          fitAddon.fit(); // 새로운 크기에 맞게 터미널 조절
-        }
-      } catch (error) {
-        console.warn("Terminal resize 실패:", error);
-      }
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          try {
+            fitAddon.fit();
+          } catch {}
+        });
+      });
+      // try {
+      //   if (fitAddon) {
+      //     fitAddon.fit(); // 새로운 크기에 맞게 터미널 조절
+      //   }
+      // } catch (error) {
+      //   console.warn("Terminal resize 실패:", error);
+      // }
     };
     window.addEventListener("resize", handleWindowResize);
 
@@ -172,18 +192,60 @@ export default function RoomTerminal({
    * 3. 세로 스크롤을 최하단으로 이동
    */
   // output이 변경될 때마다 터미널에 출력하기
+  // useEffect(() => {
+  //   if (!terminalRef.current || !(output || testCode)) return;
+
+  //   // output을 줄 단위로 분리하여 출력
+  //   const lines = output.split("\n");
+  //   lines.forEach((line: string) => {
+  //     // writeln은 자동으로 줄바꿈을 추가하며,
+  //     // 긴 줄은 터미널 너비에 맞게 자동으로 줄바꿈됩니다.
+  //     terminalRef.current?.writeln(line);
+  //   });
+
+  //   // 세로 스크롤을 항상 최하단으로 이동 (최신 출력 내용이 보이도록)
+  //   terminalRef.current.scrollToBottom();
+  // }, [output]);
+
+  // 높이 변경
   useEffect(() => {
-    if (!terminalRef.current || !(output || testCode)) return;
+    if (!fitAddonRef.current) return;
 
-    // output을 줄 단위로 분리하여 출력
-    const lines = output.split("\n");
-    lines.forEach((line: string) => {
-      // writeln은 자동으로 줄바꿈을 추가하며,
-      // 긴 줄은 터미널 너비에 맞게 자동으로 줄바꿈됩니다.
-      terminalRef.current?.writeln(line);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        try {
+          fitAddonRef.current?.fit();
+        } catch {}
+      });
     });
+  }, [terminalHeight]);
+  //   try {
+  //     fitAddonRef.current.fit();
+  //     redrawTerminal();
+  //   } catch {}
+  // }, [terminalHeight]);
 
-    // 세로 스크롤을 항상 최하단으로 이동 (최신 출력 내용이 보이도록)
+  // output append 처리
+  useEffect(() => {
+    if (!terminalRef.current || !output) return;
+
+    const prev = lastOutputRef.current;
+
+    if (output.startsWith(prev)) {
+      const diff = output.slice(prev.length);
+
+      diff.split("\n").forEach((line) => {
+        terminalRef.current?.writeln(line);
+      });
+    } else {
+      // 출력 구조가 완전히 바뀐 경우
+      terminalRef.current.clear();
+      output.split("\n").forEach((line) => {
+        terminalRef.current?.writeln(line);
+      });
+    }
+
+    lastOutputRef.current = output;
     terminalRef.current.scrollToBottom();
   }, [output]);
 
@@ -231,26 +293,26 @@ export default function RoomTerminal({
     [terminalHeight],
   );
 
-  /**
-   * 터미널 열기/닫기 토글
-   */
-  const handleToggleTerminal = useCallback(() => {
-    setIsTerminalOpen((previousState) => !previousState);
-  }, []);
+  // /**
+  //  * 터미널 열기/닫기 토글
+  //  */
+  // const handleToggleTerminal = useCallback(() => {
+  //   setIsTerminalOpen((previousState) => !previousState);
+  // }, []);
 
-  // 렌더링
+  // // 렌더링
 
   return (
     <>
       {/* 터미널 토글 버튼 (코드 에디터 하단 우측에 absolute 위치) */}
-      <button
+      {/* <button
         onClick={handleToggleTerminal}
         className="absolute bottom-0 right-4 bg-[#2d2d30] hover:bg-[#3e3e42] text-slate-300 px-1.5 py-0.5 text-xs border border-slate-600 rounded-t transition-colors flex items-center gap-2 z-10"
         title={isTerminalOpen ? "터미널 닫기" : "터미널 열기"}
       >
         <span>Terminal</span>
         <span>{isTerminalOpen ? "▼" : "▲"}</span>
-      </button>
+      </button> */}
 
       {/* 터미널이 열려있을 때만 표시 */}
       {isTerminalOpen && (
@@ -291,7 +353,7 @@ export default function RoomTerminal({
             className="border-t border-slate-700 bg-[#1e1e1e] flex flex-col overflow-hidden"
           >
             {/* xterm 터미널 출력 영역 */}
-            <div className="flex-1 min-h-0 bg-[#1e1e1e] p-2 overflow-auto">
+            <div className="flex-1 min-h-0 bg-[#1e1e1e] p-2">
               <div ref={terminalContainerRef} className="h-full w-full" />
             </div>
           </div>
