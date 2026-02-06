@@ -43,7 +43,7 @@ export function useCanvasYjs(roomId: string): UseCanvasYjsReturn {
 
     try {
       const provider = new WebsocketProvider(
-        "ws://localhost:1234",
+        "wss://i14e205.p.ssafy.io/ws/code",
         roomId,
         ydoc,
       );
