@@ -192,9 +192,6 @@ export default function RoomPage() {
     });
   }, [webRTC, voiceChatWebSocket, currentRoomId, userId]);
 
-  // 그림판 도구
-  const [tool, setTool] = useState<"pen" | "eraser">("pen");
-
   return (
     <div className="h-screen flex flex-col">
       <Header
@@ -279,7 +276,6 @@ export default function RoomPage() {
           roomId={Number(currentRoomId)}
           userId={userId}
           userColor="#3b82f6"
-          tool={tool}
         />
       </div>
     </div>

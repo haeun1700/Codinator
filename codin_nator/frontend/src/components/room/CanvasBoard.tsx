@@ -5,7 +5,6 @@ interface Props {
   roomId: number;
   userId: string;
   userColor: string;
-  tool: "cursor" | "pen" | "eraser";
 }
 
 const COLORS = [
