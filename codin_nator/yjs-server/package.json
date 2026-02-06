@@ -1,7 +1,8 @@
 {
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "y-websocket --port 1234",
+    "dev": "y-websocket --port 1234"
   },
   "dependencies": {
     "dotenv": "^16.0.0",
