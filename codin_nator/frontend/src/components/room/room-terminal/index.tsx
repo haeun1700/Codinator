@@ -3,6 +3,8 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
 import "xterm/css/xterm.css";
+// 실행 버튼용 아이콘 import
+import { VscPlay, VscLoading } from "react-icons/vsc";
 
 import type { RoomTerminalProps } from "@/types/terminal/types";
 import { TERMINAL_CONSTRAINTS } from "@/types/terminal/types";
@@ -35,6 +37,10 @@ export default function RoomTerminal({
   testCode,
   initialHeight = TERMINAL_CONSTRAINTS.DEFAULT_HEIGHT,
   initialIsOpen = true,
+  // Java 실행 관련 props (IntelliJ 스타일)
+  onRunJava,
+  isRunning = false,
+  isJavaFile = false,
 }: RoomTerminalProps = {}) {
   // 사용자 이름 자동 생성
   const generatedUserId = useMemo(() => generateId("user"), []);
@@ -256,15 +262,40 @@ export default function RoomTerminal({
 
   return (
     <>
-      {/* 터미널 토글 버튼 (코드 에디터 하단 우측에 absolute 위치) */}
-      <button
-        onClick={handleToggleTerminal}
-        className="terminal-toggle-btn"
-        title={isTerminalOpen ? "터미널 닫기" : "터미널 열기"}
-      >
-        <span>Terminal</span>
-        <span>{isTerminalOpen ? "▼" : "▲"}</span>
-      </button>
+      {/* 버튼 그룹: 실행 버튼 + 터미널 토글 버튼 (코드 에디터 하단 우측에 absolute 위치) */}
+      <div className="terminal-btn-group">
+        {/* Java 실행 버튼 (IntelliJ 스타일 - 초록색 재생 버튼) */}
+        <button
+          onClick={onRunJava}
+          disabled={!isJavaFile || isRunning}
+          className={`run-java-btn ${isJavaFile ? "run-java-btn-active" : "run-java-btn-disabled"}`}
+          title={
+            !isJavaFile
+              ? "Java 파일을 선택하세요"
+              : isRunning
+                ? "실행 중..."
+                : "Java 실행 (Run)"
+          }
+        >
+          {/* 실행 중일 때는 로딩 아이콘, 아니면 재생 아이콘 표시 */}
+          {isRunning ? (
+            <VscLoading className="animate-spin" />
+          ) : (
+            <VscPlay />
+          )}
+          <span>Run</span>
+        </button>
+
+        {/* 터미널 토글 버튼 */}
+        <button
+          onClick={handleToggleTerminal}
+          className="terminal-toggle-btn"
+          title={isTerminalOpen ? "터미널 닫기" : "터미널 열기"}
+        >
+          <span>Terminal</span>
+          <span>{isTerminalOpen ? "▼" : "▲"}</span>
+        </button>
+      </div>
 
       {/* 터미널이 열려있을 때만 표시 */}
       <>

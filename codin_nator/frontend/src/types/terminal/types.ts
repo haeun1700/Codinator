@@ -41,6 +41,12 @@ export interface RoomTerminalProps {
   initialHeight?: number;
   /** 초기 열림 상태 (선택적, 기본값: true) */
   initialIsOpen?: boolean;
+  /** Java 실행 버튼 클릭 핸들러 (IntelliJ 스타일) */
+  onRunJava?: () => void;
+  /** 실행 중 상태 표시 */
+  isRunning?: boolean;
+  /** 현재 선택된 파일이 Java 파일인지 여부 */
+  isJavaFile?: boolean;
 }
 
 /**

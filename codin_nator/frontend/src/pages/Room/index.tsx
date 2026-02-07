@@ -26,6 +26,9 @@ export default function RoomPage() {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
 
+  // Java 실행 상태 관리 (IntelliJ 스타일)
+  const [isJavaRunning, setIsJavaRunning] = useState(false);
+
   // ✅ 선택된 파일 상태 (content 포함)
   const [selectedFile, setSelectedFile] = useState<{
     id: number;
@@ -186,6 +189,94 @@ export default function RoomPage() {
     });
   }, [webRTC, voiceChatWebSocket, currentRoomId, userId]);
 
+  /**
+   * Java 파일 실행 핸들러 (IntelliJ 스타일)
+   * - 선택된 Java 파일을 서버에서 컴파일 및 실행
+   * - 결과를 터미널에 출력
+   */
+  const handleRunJava = useCallback(async () => {
+    // 파일이 선택되지 않은 경우
+    if (!selectedFile) {
+      appendTerminal("Error", "실행할 Java 파일을 선택해주세요.");
+      return;
+    }
+
+    // Java 파일이 아닌 경우
+    if (!selectedFile.name.endsWith(".java")) {
+      appendTerminal("Error", "Java 파일만 실행할 수 있습니다.");
+      return;
+    }
+
+    setIsJavaRunning(true);
+
+    // 실행 시작 메시지 출력
+    const fileName = selectedFile.name;
+    appendTerminal(
+      "Java Run",
+      `▶ Running ${fileName}...\n` +
+      `컴파일 중: javac ${fileName}`
+    );
+
+    try {
+      const accessToken = localStorage.getItem("access_token");
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
+      // API 호출: Java 파일 컴파일 및 실행
+      const response = await fetch(
+        `/api/v1/room/${currentRoomId}/run-java/${selectedFile.id}`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            content: currentEditorCode, // 현재 에디터 내용 전송
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      // 백엔드 응답의 success 필드로 성공/실패 판단
+      if (result.success) {
+        // 실행 성공 시 결과 출력
+        const output = result.output || "(출력 없음)";
+        const execTime = result.executionTime || 0;
+        appendTerminal(
+          "Output",
+          `✓ 컴파일 완료\n` +
+          `✓ 실행 완료 (${execTime}ms)\n\n` +
+          `${output}`
+        );
+      } else {
+        // 컴파일/실행 오류 시 에러 메시지 출력
+        const errorMsg = result.error || "알 수 없는 오류가 발생했습니다.";
+        appendTerminal(
+          "Error",
+          `✗ 실행 실패\n\n` +
+          `${errorMsg}`
+        );
+      }
+    } catch (error) {
+      // 네트워크 오류 등
+      appendTerminal(
+        "Error",
+        `✗ 서버 연결 실패\n\n` +
+        `${error instanceof Error ? error.message : "알 수 없는 오류"}`
+      );
+    } finally {
+      setIsJavaRunning(false);
+    }
+  }, [selectedFile, currentRoomId, currentEditorCode, appendTerminal]);
+
+  /**
+   * 현재 선택된 파일이 Java 파일인지 확인
+   */
+  const isCurrentFileJava = selectedFile?.name.endsWith(".java") ?? false;
+
   return (
     <div className="room-container">
       <Header
@@ -251,7 +342,13 @@ export default function RoomPage() {
           </div>
 
           {/* ✅ xterm에는 "새로 추가된 chunk"만 내려보내서 중복 출력 방지 */}
-          <RoomTerminal output={terminalChunk} />
+          {/* Java 실행 버튼 props 추가 (IntelliJ 스타일) */}
+          <RoomTerminal
+            output={terminalChunk}
+            onRunJava={handleRunJava}
+            isRunning={isJavaRunning}
+            isJavaFile={isCurrentFileJava}
+          />
         </main>
 
         <TextChat
