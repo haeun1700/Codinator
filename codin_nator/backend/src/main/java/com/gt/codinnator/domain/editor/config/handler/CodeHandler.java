@@ -99,8 +99,7 @@ import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
@@ -111,7 +110,7 @@ public class CodeHandler extends BinaryWebSocketHandler {
     private final Map<String, Set<WebSocketSession>> roomAttendees = new ConcurrentHashMap<>();
     // 각 room의 마지막 상태 저장
     private final Map<String, byte[]> roomStates = new ConcurrentHashMap<>();
-
+`
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         URI uri = session.getUri();
@@ -132,45 +131,42 @@ public class CodeHandler extends BinaryWebSocketHandler {
         session.getAttributes().put("roomKey", roomKey);
         roomAttendees.computeIfAbsent(roomKey, k -> ConcurrentHashMap.newKeySet()).add(session);
 
+        log.info("uri={}, path={}, roomAttendees={}", uri, path, roomAttendees);
         log.info("Client Connected: RoomKey={}, SessionID={}, 현재 총인원 : {}명", roomKey, session.getId(), roomAttendees.get(roomKey).size());
 
         // 새 클라이언트에게 기존 상태 전송
         byte[] savedState = roomStates.get(roomKey);
-        if (savedState != null && savedState.length > 0) {
-            try {
-                synchronized (session) {
-                    session.sendMessage(new BinaryMessage(savedState));
+        if (savedState != null) {
+                synchronized (savedState) {
+                        session.sendMessage(new BinaryMessage(savedState));
                 }
-            } catch (IOException e) {
-                log.warn("기존 상태 전송 실패: {}", session.getId());
-            }
         }
     }
 
     @Override
-    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) {
+    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) throws IOException {
         String roomKey = (String) session.getAttributes().get("roomKey");
         Set<WebSocketSession> attendees = roomAttendees.get(roomKey);
 
         if (attendees == null || roomKey == null) return;
 
         ByteBuffer payload = message.getPayload();
-        byte[] bytes = new byte[payload.remaining()];
-        payload.get(bytes);
+        byte[] data = new byte[payload.remaining()];
+        payload.get(data); // ★ ByteBuffer의 내용을 data 배열로 '이동'시켜야 합니다.
 
         // 상태 저장
-        roomStates.put(roomKey, bytes);
-
+//        roomStates.computeIfAbsent(roomKey, k -> Collections.synchronizedList(new ArrayList<>())).add(data);
+        roomStates.put(roomKey, data);
         // 모든 클라이언트에게 브로드캐스트
         for (WebSocketSession attendee : attendees) {
             if (attendee.isOpen()) {
-                try {
                     synchronized (attendee) {
-                        attendee.sendMessage(new BinaryMessage(bytes));
+                        attendee.sendMessage(new BinaryMessage(data));
+//                        for(byte b : data) {
+//                            attendee.sendMessage(new BinaryMessage(b));
+//                            log.info("메시지 핸들러", b);
+//                        }
                     }
-                } catch (IOException e) {
-                    log.warn("메시지 전송 실패: {}", attendee.getId());
-                }
             }
         }
     }
@@ -182,10 +178,10 @@ public class CodeHandler extends BinaryWebSocketHandler {
             Set<WebSocketSession> attendees = roomAttendees.get(roomKey);
             if (attendees != null) {
                 attendees.remove(session);
-                if (attendees.isEmpty()) {
-                    roomAttendees.remove(roomKey);
-                    roomStates.remove(roomKey);  // 방이 비면 상태도 삭제
-                }
+//                if (attendees.isEmpty()) {
+////                    roomAttendees.remove(roomKey);
+////                    roomStates.remove(roomKey);  // 방이 비면 상태도 삭제
+//                }
             }
         }
         log.info("Client Disconnected: RoomKey={}, SessionID={}", roomKey, session.getId());

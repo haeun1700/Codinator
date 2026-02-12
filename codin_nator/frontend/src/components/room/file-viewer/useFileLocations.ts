@@ -33,7 +33,7 @@ export function useFileLocations(
   // Yjs provider 초기화
   useEffect(() => {
     const WS_BASE_URL =
-      import.meta.env.VITE_CODE_WS_URL ?? "wss://i14e205.p.ssafy.io/ws/code";
+      import.meta.env.VITE_CODE_WS_URL ?? "ws://localhost:8080/ws/code";
     const roomName = `${roomId}/file-locations`;
 
     const yDocument = new Y.Doc();
