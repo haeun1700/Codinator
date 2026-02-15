@@ -32,11 +32,11 @@ Yjs을 활용하여 실시간 코드 작성 협업 플랫폼을 제공합니다.
 | ----------------------- | --------------------- |
 | Language                | TypeScript            |
 | Runtime Environment     | Node.js               |
-| Framework               | React 18, Vite        |
+| Framework               | React 19, Vite        |
 | State Management        | Zustand               |
 | Styling                 | Tailwind CSS          |
 | Code Editor             | Slate.js, Y.js (CRDT) |
-| Real-time Communication | SockJS, STOMP         |
+| Communication           | SockJS, STOMP         |
 | Voice Chat              | WebRTC                |
 | Text Chat               | WebSocket             |
 | HTTP Client             | Axios                 |
