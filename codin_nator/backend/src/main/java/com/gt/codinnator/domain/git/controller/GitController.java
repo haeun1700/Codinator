@@ -1,12 +1,14 @@
 package com.gt.codinnator.domain.git.controller;
 
-import com.gt.codinnator.domain.git.dto.ChangeFileDto;
-import com.gt.codinnator.domain.git.dto.CommitRequestDto;
+import com.gt.codinnator.domain.git.dto.*;
 import com.gt.codinnator.domain.git.service.GitService;
 import lombok.AllArgsConstructor;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.Ref;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -34,5 +36,28 @@ public class GitController {
     public ResponseEntity<Void> gitPush(@PathVariable Long roomId) throws Exception {
         gitService.pushToRemote(roomId);
         return ResponseEntity.ok().build();
+    }
+    // 커밋 히스토리 확인하기
+    @GetMapping("/{roomId}/history")
+    public ResponseEntity<List<CommitHistoryDto>> getHistoryList(@PathVariable Long roomId) throws Exception {
+        return ResponseEntity.ok(gitService.getCommitHistory(roomId));
+    }
+
+    // 바뀐 파일 목록들 확인하기
+    @GetMapping("/{roomId}/history/detail")
+    public ResponseEntity<List<CommitFileInfoDto>> detailHistory(@PathVariable Long roomId, @RequestParam String commitHash) throws GitAPIException, IOException {
+        return ResponseEntity.ok(gitService.commitHistoryDetail(roomId, commitHash));
+    }
+
+    // 커밋 파일 상세보기
+    @GetMapping("/{roomId}/history/fileContent")
+    public ResponseEntity<String> detailHistoryFileContent(@PathVariable Long roomId, @ModelAttribute CommitFileDetailDto fileDetailDto) throws Exception {
+        return ResponseEntity.ok(gitService.getCommitFileContent(roomId, fileDetailDto.getHashcode(), fileDetailDto.getFilePath()));
+    }
+
+    // revert 하기
+    @GetMapping("/{roomId}/history/revert")
+    public ResponseEntity<Integer> revertFile(@PathVariable Long roomId, @RequestParam String hashcode) throws GitAPIException, IOException {
+        return ResponseEntity.ok(gitService.rollbackToCommit(roomId, hashcode));
     }
 }

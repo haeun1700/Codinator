@@ -110,7 +110,7 @@ public class CodeHandler extends BinaryWebSocketHandler {
     private final Map<String, Set<WebSocketSession>> roomAttendees = new ConcurrentHashMap<>();
     // 각 room의 마지막 상태 저장
     private final Map<String, byte[]> roomStates = new ConcurrentHashMap<>();
-`
+
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         URI uri = session.getUri();
