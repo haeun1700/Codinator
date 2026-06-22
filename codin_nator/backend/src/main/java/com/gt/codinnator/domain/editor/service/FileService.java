@@ -6,7 +6,6 @@ import com.gt.codinnator.domain.editor.repository.FileRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -48,7 +47,7 @@ public class FileService {
         FileNode node = fileRepository.findById(fileId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 파일입니다."));
 
-        if(!node.getRoomId().equals(roomId)) {
+        if (!node.getRoomId().equals(roomId)) {
             throw new IllegalArgumentException("존재하지 않는 방");
         }
         Path path = Paths.get(node.getFilePath());
@@ -72,7 +71,7 @@ public class FileService {
         // 기존 폴더 삭제
         fileRepository.deleteByRoomId(roomId);
 
-        Path root = Paths.get(filePath, String.valueOf(roomId));
+        Path root = Paths.get(filePath, String.valueOf(roomId)).toAbsolutePath().normalize();
 
         if (Files.exists(root)) {
             // root 하위 파일/폴더 전부 삭제
@@ -90,10 +89,12 @@ public class FileService {
         Files.createDirectories(root);
 
         for (MultipartFile mf : files) {
-            if (mf.isEmpty()) continue;
+            if (mf.isEmpty())
+                continue;
 
             String original = mf.getOriginalFilename();
-            if (original == null || original.isBlank()) continue;
+            if (original == null || original.isBlank())
+                continue;
 
             String rel = original.replace("\\", "/");
             String lower = rel.toLowerCase();
@@ -110,13 +111,19 @@ public class FileService {
 
             String name = target.getFileName().toString();
 
-            if (name.endsWith(".class")) continue;
-            if (rel.startsWith(".idea/") || rel.contains("/.idea/")) continue;
-            if (rel.startsWith("build/") || rel.contains("/build/")) continue;
-            if (rel.startsWith("out/") || rel.contains("/out/")) continue;
-            if (rel.startsWith(".gradle/") || rel.contains("/.gradle/")) continue;
+            if (name.endsWith(".class"))
+                continue;
+            if (rel.startsWith(".idea/") || rel.contains("/.idea/"))
+                continue;
+            if (rel.startsWith("build/") || rel.contains("/build/"))
+                continue;
+            if (rel.startsWith("out/") || rel.contains("/out/"))
+                continue;
+            if (rel.startsWith(".gradle/") || rel.contains("/.gradle/"))
+                continue;
             // Mac 사용자가 올릴 경우 생기는 쓰레기 파일 차단
-            if (name.equals(".DS_Store") || rel.contains("__MACOSX")) continue;
+            if (name.equals(".DS_Store") || rel.contains("__MACOSX"))
+                continue;
 
             // 4. 물리적 저장
             Files.createDirectories(target.getParent());
@@ -135,18 +142,20 @@ public class FileService {
         }
     }
 
-
     private void saveDirectory(File currentFile, FileNode parentNode, Long roomId) {
         // 1. 숨김 파일(.git 등) 무시
-        if (currentFile.isHidden()) return;
+        if (currentFile.isHidden())
+            return;
 
         // 2. 컴파일된 바이너리 파일(.class) 무시 -> 이거 때문에 외계어가 뜬 겁니다!
-        if (currentFile.getName().endsWith(".class")) return;
+        if (currentFile.getName().endsWith(".class"))
+            return;
 
         // 3. 빌드 결과물 폴더(bin, build, out, .gradle) 통째로 무시 (선택사항이지만 강력 추천)
         if (currentFile.isDirectory()) {
             String name = currentFile.getName();
-            if (name.equals("bin") || name.equals("build") || name.equals("out") || name.equals(".gradle") || name.equals(".idea")) {
+            if (name.equals("bin") || name.equals("build") || name.equals("out") || name.equals(".gradle")
+                    || name.equals(".idea")) {
                 return;
             }
         }
@@ -158,8 +167,7 @@ public class FileService {
                 .roomId(roomId)
                 .parentId(parentNode)
                 .build();
-        fileRepository.save(myNode); //insert
-
+        fileRepository.save(myNode); // insert
 
         if (currentFile.isDirectory()) {
             File[] children = currentFile.listFiles();
@@ -174,17 +182,20 @@ public class FileService {
     // [유틸] 압축 해제 로직
     private void unzipFile(MultipartFile zipFile, File destDir) throws IOException {
         byte[] buffer = new byte[1024];
+        Path destinationRoot = destDir.toPath().toAbsolutePath().normalize();
 
         try (ZipInputStream zis = new ZipInputStream(zipFile.getInputStream(), Charset.forName("MS949"))) {
             ZipEntry zipEntry = zis.getNextEntry();
+
             while (zipEntry != null) {
-                File newFile = new File(destDir, zipEntry.getName());
+                Path targetPath = resolveZipEntryPath(destinationRoot, zipEntry);
 
                 if (zipEntry.isDirectory()) {
-                    newFile.mkdirs();
+                    Files.createDirectories(targetPath);
                 } else {
-                    new File(newFile.getParent()).mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(newFile)) {
+                    Files.createDirectories(targetPath.getParent());
+
+                    try (FileOutputStream fos = new FileOutputStream(targetPath.toFile())) {
                         int len;
                         while ((len = zis.read(buffer)) > 0) {
                             fos.write(buffer, 0, len);
@@ -194,5 +205,15 @@ public class FileService {
                 zipEntry = zis.getNextEntry();
             }
         }
+    }
+
+    private Path resolveZipEntryPath(Path destinationRoot, ZipEntry zipEntry) throws IOException {
+        Path targetPath = destinationRoot.resolve(zipEntry.getName().replace("\\", "/")).normalize(); // 경로 안에 있는 . 이나
+                                                                                                      // .. 정리
+        // 경로 탈출 방지: targetPath가 destinationRoot로 시작하는지 확인
+        if (!targetPath.startsWith(destinationRoot)) {
+            throw new IOException("Invalied zip entry path:" + zipEntry.getName());
+        }
+        return targetPath;
     }
 }
